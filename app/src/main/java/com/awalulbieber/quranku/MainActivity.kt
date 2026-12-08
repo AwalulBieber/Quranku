@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -598,7 +599,7 @@ private fun SurahReaderScreen(
                             transitionSpec = { tween(durationMillis = if (pageAnimationEnabled) 520 else 1) },
                             label = "mushaf3dPageRotation"
                         ) { state ->
-                            if (!pageAnimationEnabled || state == spreadIndex) 0f
+                            if (!pageAnimationEnabled || state == EnterExitState.Visible) 0f
                             else if (pageDirection > 0) -82f else 82f
                         }
                         val pageFlipModifier = Modifier.fillMaxSize().graphicsLayer {
