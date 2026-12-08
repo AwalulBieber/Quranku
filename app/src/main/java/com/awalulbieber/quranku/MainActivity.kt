@@ -8,6 +8,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
@@ -18,10 +24,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -438,6 +447,10 @@ private fun SurahReaderScreen(
     var reloadKey by remember(chapter.id) { mutableIntStateOf(0) }
     var showLatin by remember { mutableStateOf(true) }
     var showTranslation by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("quranku_reading", android.content.Context.MODE_PRIVATE) }
+    var currentPage by remember(chapter.id) { mutableIntStateOf(prefs.getInt("page_${chapter.id}", 0)) }
+    var pageDirection by remember { mutableIntStateOf(1) }
 
     LaunchedEffect(chapter.id, reloadKey) {
         try {
@@ -480,46 +493,77 @@ private fun SurahReaderScreen(
                 DataNotice("Gagal memuat ayat", error!!)
                 Button(onClick = { reloadKey++ }) { Text("Coba lagi") }
             }
-            else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(color = DeepSage, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(chapter.nameArabic, color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Medium)
-                        Text("${chapter.nameSimple} • ${chapter.versesCount} AYAT", color = Color(0xFFDDE8DA), fontSize = 10.sp, letterSpacing = 1.sp)
-                    }
+            else -> {
+                val pages = remember(verses) { verses.groupBy { it.pageNumber }.toSortedMap().toList() }
+                LaunchedEffect(pages.size) {
+                    if (pages.isNotEmpty() && currentPage >= pages.size) currentPage = pages.lastIndex
                 }
-                if (chapter.id != 1 && chapter.id != 9) {
-                    Text("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = DeepSage, fontSize = 25.sp)
-                }
-                if (error != null) Text(error!!, color = Sage, fontSize = 11.sp)
-                verses.forEach { verse ->
-                    Surface(color = Color.White, shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(1.dp, PaleSage), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Surface(color = PaleSage, shape = CircleShape) {
-                                    Text(verse.verseNumber.toString(), modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                        color = DeepSage, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Halaman Mushaf ${pages.getOrNull(currentPage)?.first ?: "—"} dari ${pages.size}", color = Sage, fontSize = 11.sp)
+                    AnimatedContent(
+                        targetState = currentPage,
+                        transitionSpec = {
+                            (slideInHorizontally { width -> if (pageDirection > 0) width else -width } + fadeIn())
+                                .togetherWith(slideOutHorizontally { width -> if (pageDirection > 0) -width else width } + fadeOut())
+                        },
+                        label = "mushafPageTurn",
+                        modifier = Modifier.weight(1f)
+                    ) { pageIndex ->
+                        val pageVerses = pages.getOrNull(pageIndex)?.second.orEmpty()
+                        Column(
+                            Modifier.fillMaxSize().background(Color(0xFFFFFEF8), RoundedCornerShape(18.dp))
+                                .padding(horizontal = 15.dp, vertical = 12.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (pageIndex == 0) {
+                                Column(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(chapter.nameArabic, color = DeepSage, fontSize = 27.sp, fontWeight = FontWeight.Medium)
+                                    Text("${chapter.nameSimple} • ${chapter.versesCount} AYAT", color = Sage, fontSize = 10.sp)
                                 }
-                                Text("Juz ${verse.juzNumber} • Hal. ${verse.pageNumber}", color = Sage, fontSize = 10.sp)
+                                if (chapter.id != 1 && chapter.id != 9) {
+                                    Text("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = DeepSage, fontSize = 23.sp)
+                                }
                             }
-                            Text(verse.arabic.orEmpty(), modifier = Modifier.fillMaxWidth(),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.End, color = Ink,
-                                fontSize = if (spreadMode == 1) 29.sp else 25.sp, lineHeight = 48.sp)
-                            if (showLatin && verse.transliteration().isNotBlank()) {
-                                Text(verse.transliteration(), modifier = Modifier.fillMaxWidth(),
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                    color = Sage, fontSize = 13.sp, lineHeight = 21.sp)
+                            pageVerses.forEach { verse ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("۞ ${verse.verseNumber}", color = Sage, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("${verse.verseKey} • Juz ${verse.juzNumber}", color = Sage, fontSize = 10.sp)
+                                    }
+                                    Text(verse.arabic.orEmpty(), modifier = Modifier.fillMaxWidth(),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.End, color = Ink,
+                                        fontSize = if (spreadMode == 1) 29.sp else 25.sp, lineHeight = 48.sp)
+                                    if (showLatin && verse.transliteration().isNotBlank()) {
+                                        Text(verse.transliteration(), modifier = Modifier.fillMaxWidth(),
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            color = Sage, fontSize = 13.sp, lineHeight = 21.sp)
+                                    }
+                                    if (showTranslation && verse.indonesian().isNotBlank()) {
+                                        Text(verse.indonesian().replace(Regex("<[^>]*>"), "").replace("&quot;", "\"").replace("&amp;", "&"),
+                                            color = Ink, fontSize = 13.sp, lineHeight = 21.sp)
+                                    }
+                                    HorizontalDivider(color = PaleSage)
+                                }
                             }
-                            if (showTranslation && verse.indonesian().isNotBlank()) {
-                                Text(verse.indonesian().replace(Regex("<[^>]*>"), "").replace("&quot;", "\"").replace("&amp;", "&"),
-                                    color = Ink, fontSize = 13.sp, lineHeight = 21.sp)
-                            }
+                            Text("Quran Foundation • ${pages.getOrNull(pageIndex)?.first ?: ""}", modifier = Modifier.fillMaxWidth(),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Sage, fontSize = 9.sp)
                         }
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(enabled = currentPage > 0, onClick = {
+                            pageDirection = -1
+                            currentPage--
+                            prefs.edit().putInt("page_${chapter.id}", currentPage).apply()
+                        }) { Icon(Icons.Rounded.ChevronLeft, null); Text("Sebelumnya") }
+                        Text("${currentPage + 1}/${pages.size}", color = DeepSage, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Button(enabled = currentPage < pages.lastIndex, onClick = {
+                            pageDirection = 1
+                            currentPage++
+                            prefs.edit().putInt("page_${chapter.id}", currentPage).apply()
+                        }) { Text("Berikutnya"); Icon(Icons.Rounded.ChevronRight, null) }
+                    }
                 }
-                Text("Sumber teks Arab, transliterasi, dan terjemahan: Quran Foundation.", color = Sage, fontSize = 10.sp)
-                Spacer(Modifier.height(12.dp))
             }
         }
     }
