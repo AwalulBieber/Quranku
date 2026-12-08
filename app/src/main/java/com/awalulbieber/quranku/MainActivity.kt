@@ -495,77 +495,180 @@ private fun SurahReaderScreen(
             }
             else -> {
                 val pages = remember(verses) { verses.groupBy { it.pageNumber }.toSortedMap().toList() }
+                val pagesPerSpread = if (spreadMode == 2) 2 else 1
+                val spreadStart = (currentPage / pagesPerSpread) * pagesPerSpread
+                val spreadCount = (pages.size + pagesPerSpread - 1) / pagesPerSpread
                 LaunchedEffect(pages.size) {
-                    if (pages.isNotEmpty() && currentPage >= pages.size) currentPage = pages.lastIndex
+                    if (pages.isNotEmpty() && currentPage >= pages.size) {
+                        currentPage = pages.lastIndex
+                        prefs.edit().putInt("page_${chapter.id}", currentPage).apply()
+                    }
+                }
+                fun movePage(direction: Int) {
+                    val next = (currentPage + direction * pagesPerSpread).coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+                    if (next != currentPage) {
+                        pageDirection = direction
+                        currentPage = next
+                        prefs.edit().putInt("page_${chapter.id}", next).apply()
+                    }
                 }
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Halaman Mushaf ${pages.getOrNull(currentPage)?.first ?: "—"} dari ${pages.size}", color = Sage, fontSize = 11.sp)
+                    val firstPageNumber = pages.getOrNull(spreadStart)?.first
+                    val secondPageNumber = if (pagesPerSpread == 2) pages.getOrNull(spreadStart + 1)?.first else null
+                    Text(
+                        if (secondPageNumber != null) "Halaman Mushaf $firstPageNumber–$secondPageNumber"
+                        else "Halaman Mushaf ${firstPageNumber ?: "—"}",
+                        color = Sage, fontSize = 11.sp
+                    )
                     AnimatedContent(
-                        targetState = currentPage,
+                        targetState = spreadStart,
                         transitionSpec = {
                             (slideInHorizontally { width -> if (pageDirection > 0) width else -width } + fadeIn())
                                 .togetherWith(slideOutHorizontally { width -> if (pageDirection > 0) -width else width } + fadeOut())
                         },
-                        label = "mushafPageTurn",
-                        modifier = Modifier.weight(1f)
-                    ) { pageIndex ->
-                        val pageVerses = pages.getOrNull(pageIndex)?.second.orEmpty()
-                        Column(
-                            Modifier.fillMaxSize().background(Color(0xFFFFFEF8), RoundedCornerShape(18.dp))
-                                .padding(horizontal = 15.dp, vertical = 12.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            if (pageIndex == 0) {
-                                Column(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(chapter.nameArabic, color = DeepSage, fontSize = 27.sp, fontWeight = FontWeight.Medium)
-                                    Text("${chapter.nameSimple} • ${chapter.versesCount} AYAT", color = Sage, fontSize = 10.sp)
-                                }
-                                if (chapter.id != 1 && chapter.id != 9) {
-                                    Text("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = DeepSage, fontSize = 23.sp)
+                        label = "mushafSpreadTurn",
+                        modifier = Modifier.weight(1f).pointerInput(spreadStart, spreadCount, pagesPerSpread) {
+                            var dragTotal = 0f
+                            detectHorizontalDragGestures(
+                                onHorizontalDrag = { _, amount -> dragTotal += amount },
+                                onDragEnd = {
+                                    if (dragTotal < -65f) movePage(1)
+                                    else if (dragTotal > 65f) movePage(-1)
+                                    dragTotal = 0f
+                                },
+                                onDragCancel = { dragTotal = 0f }
+                            )
+                        }
+                    ) { spreadIndex ->
+                        if (pagesPerSpread == 1) {
+                            val page = pages.getOrNull(spreadIndex)
+                            MushafPageCard(
+                                chapter = chapter,
+                                pageNumber = page?.first,
+                                pageVerses = page?.second.orEmpty(),
+                                isFirstPage = spreadIndex == 0,
+                                showLatin = showLatin,
+                                showTranslation = showTranslation,
+                                compact = false,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Row(
+                                Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                repeat(2) { offset ->
+                                    val index = spreadIndex + offset
+                                    val page = pages.getOrNull(index)
+                                    MushafPageCard(
+                                        chapter = chapter,
+                                        pageNumber = page?.first,
+                                        pageVerses = page?.second.orEmpty(),
+                                        isFirstPage = index == 0,
+                                        showLatin = showLatin,
+                                        showTranslation = showTranslation,
+                                        compact = true,
+                                        modifier = Modifier.weight(1f).fillMaxHeight()
+                                    )
                                 }
                             }
-                            pageVerses.forEach { verse ->
-                                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("۞ ${verse.verseNumber}", color = Sage, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        Text("${verse.verseKey} • Juz ${verse.juzNumber}", color = Sage, fontSize = 10.sp)
-                                    }
-                                    Text(verse.arabic.orEmpty(), modifier = Modifier.fillMaxWidth(),
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.End, color = Ink,
-                                        fontSize = if (spreadMode == 1) 29.sp else 25.sp, lineHeight = 48.sp)
-                                    if (showLatin && verse.transliteration().isNotBlank()) {
-                                        Text(verse.transliteration(), modifier = Modifier.fillMaxWidth(),
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                            color = Sage, fontSize = 13.sp, lineHeight = 21.sp)
-                                    }
-                                    if (showTranslation && verse.indonesian().isNotBlank()) {
-                                        Text(verse.indonesian().replace(Regex("<[^>]*>"), "").replace("&quot;", "\"").replace("&amp;", "&"),
-                                            color = Ink, fontSize = 13.sp, lineHeight = 21.sp)
-                                    }
-                                    HorizontalDivider(color = PaleSage)
-                                }
-                            }
-                            Text("Quran Foundation • ${pages.getOrNull(pageIndex)?.first ?: ""}", modifier = Modifier.fillMaxWidth(),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Sage, fontSize = 9.sp)
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(enabled = currentPage > 0, onClick = {
-                            pageDirection = -1
-                            currentPage--
-                            prefs.edit().putInt("page_${chapter.id}", currentPage).apply()
-                        }) { Icon(Icons.Rounded.ChevronLeft, null); Text("Sebelumnya") }
-                        Text("${currentPage + 1}/${pages.size}", color = DeepSage, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Button(enabled = currentPage < pages.lastIndex, onClick = {
-                            pageDirection = 1
-                            currentPage++
-                            prefs.edit().putInt("page_${chapter.id}", currentPage).apply()
-                        }) { Text("Berikutnya"); Icon(Icons.Rounded.ChevronRight, null) }
+                        OutlinedButton(enabled = spreadStart > 0, onClick = { movePage(-1) }) {
+                            Icon(Icons.Rounded.ChevronLeft, null)
+                            Text("Sebelumnya")
+                        }
+                        Text("${(spreadStart / pagesPerSpread) + 1}/$spreadCount", color = DeepSage, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Button(enabled = spreadStart + pagesPerSpread < pages.size, onClick = { movePage(1) }) {
+                            Text("Berikutnya")
+                            Icon(Icons.Rounded.ChevronRight, null)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun MushafPageCard(
+    chapter: ChapterDto,
+    pageNumber: Int?,
+    pageVerses: List<VerseDto>,
+    isFirstPage: Boolean,
+    showLatin: Boolean,
+    showTranslation: Boolean,
+    compact: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier.background(Color(0xFFFFFEF8), RoundedCornerShape(if (compact) 12.dp else 18.dp))
+            .padding(horizontal = if (compact) 7.dp else 15.dp, vertical = if (compact) 8.dp else 12.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)
+    ) {
+        if (isFirstPage) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(chapter.nameArabic, color = DeepSage, fontSize = if (compact) 17.sp else 27.sp, fontWeight = FontWeight.Medium)
+                Text("${chapter.nameSimple} • ${chapter.versesCount} AYAT", color = Sage, fontSize = if (compact) 7.sp else 10.sp)
+            }
+            if (chapter.id != 1 && chapter.id != 9) {
+                Text(
+                    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    color = DeepSage,
+                    fontSize = if (compact) 14.sp else 23.sp
+                )
+            }
+        }
+        pageVerses.forEach { verse ->
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = if (compact) 2.dp else 5.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("۞ ${verse.verseNumber}", color = Sage, fontSize = if (compact) 8.sp else 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Juz ${verse.juzNumber}", color = Sage, fontSize = if (compact) 7.sp else 10.sp)
+                }
+                Text(
+                    verse.arabic.orEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    color = Ink,
+                    fontSize = if (compact) 17.sp else 29.sp,
+                    lineHeight = if (compact) 29.sp else 48.sp
+                )
+                if (showLatin && verse.transliteration().isNotBlank()) {
+                    Text(
+                        verse.transliteration(),
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = Sage,
+                        fontSize = if (compact) 8.sp else 13.sp,
+                        lineHeight = if (compact) 12.sp else 21.sp
+                    )
+                }
+                if (showTranslation && verse.indonesian().isNotBlank()) {
+                    Text(
+                        verse.indonesian().replace(Regex("<[^>]*>"), "").replace("&quot;", "\"").replace("&amp;", "&"),
+                        color = Ink,
+                        fontSize = if (compact) 8.sp else 13.sp,
+                        lineHeight = if (compact) 12.sp else 21.sp
+                    )
+                }
+                HorizontalDivider(color = PaleSage)
+            }
+        }
+        Text(
+            "Quran Foundation • ${pageNumber ?: ""}",
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            color = Sage,
+            fontSize = if (compact) 7.sp else 9.sp
+        )
     }
 }
 
