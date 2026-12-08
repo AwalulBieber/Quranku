@@ -1,6 +1,9 @@
 package com.awalulbieber.quranku
 
 import android.os.Bundle
+import android.media.AudioManager
+import android.media.ToneGenerator
+import androidx.compose.runtime.DisposableEffect
 import com.awalulbieber.quranku.data.ChapterDto
 import com.awalulbieber.quranku.data.QuranApi
 import com.awalulbieber.quranku.data.VerseDto
@@ -453,6 +456,12 @@ private fun SurahReaderScreen(
     var showTranslation by remember { mutableStateOf(true) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("quranku_reading", android.content.Context.MODE_PRIVATE) }
+    var pageAnimationEnabled by remember { mutableStateOf(prefs.getBoolean("page_animation", true)) }
+    var pageSoundEnabled by remember { mutableStateOf(prefs.getBoolean("page_sound", false)) }
+    val pageTone = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 28) }
+    DisposableEffect(pageTone) {
+        onDispose { pageTone.release() }
+    }
     var currentPage by remember(chapter.id) { mutableIntStateOf(prefs.getInt("page_${chapter.id}", 0)) }
     var pageDirection by remember { mutableIntStateOf(1) }
 
@@ -483,6 +492,26 @@ private fun SurahReaderScreen(
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = showLatin, onClick = { showLatin = !showLatin }, label = { Text("Latin") })
             FilterChip(selected = showTranslation, onClick = { showTranslation = !showTranslation }, label = { Text("Terjemahan") })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(
+                selected = pageAnimationEnabled,
+                onClick = {
+                    pageAnimationEnabled = !pageAnimationEnabled
+                    prefs.edit().putBoolean("page_animation", pageAnimationEnabled).apply()
+                },
+                label = { Text("Animasi") },
+                leadingIcon = { Icon(Icons.Rounded.AutoAwesomeMotion, null, modifier = Modifier.size(16.dp)) }
+            )
+            FilterChip(
+                selected = pageSoundEnabled,
+                onClick = {
+                    pageSoundEnabled = !pageSoundEnabled
+                    prefs.edit().putBoolean("page_sound", pageSoundEnabled).apply()
+                },
+                label = { Text("Suara") },
+                leadingIcon = { Icon(if (pageSoundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, null, modifier = Modifier.size(16.dp)) }
+            )
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { onSpreadModeChange(if (spreadMode == 1) 2 else 1) }) {
                 Text("${spreadMode} halaman", color = DeepSage, fontSize = 11.sp)
@@ -512,6 +541,9 @@ private fun SurahReaderScreen(
                     val next = (spreadStart + direction * pagesPerSpread).coerceIn(0, (pages.size - 1).coerceAtLeast(0))
                     if (next != currentPage) {
                         pageDirection = direction
+                        if (pageSoundEnabled) {
+                            pageTone.startTone(ToneGenerator.TONE_PROP_BEEP2, 65)
+                        }
                         currentPage = next
                         prefs.edit().putInt("page_${chapter.id}", next).apply()
                     }
@@ -527,8 +559,12 @@ private fun SurahReaderScreen(
                     AnimatedContent(
                         targetState = spreadStart,
                         transitionSpec = {
-                            fadeIn(animationSpec = tween(520)) togetherWith
-                                fadeOut(animationSpec = tween(360))
+                            if (pageAnimationEnabled) {
+                                fadeIn(animationSpec = tween(520)) togetherWith
+                                    fadeOut(animationSpec = tween(360))
+                            } else {
+                                fadeIn(animationSpec = tween(1)) togetherWith fadeOut(animationSpec = tween(1))
+                            }
                         },
                         label = "mushafSpreadTurn",
                         modifier = Modifier.weight(1f).pointerInput(spreadStart, spreadCount, pagesPerSpread) {
@@ -545,10 +581,11 @@ private fun SurahReaderScreen(
                         }
                     ) { spreadIndex ->
                         val pageRotation by transition.animateFloat(
-                            transitionSpec = { tween(durationMillis = 520) },
+                            transitionSpec = { tween(durationMillis = if (pageAnimationEnabled) 520 else 1) },
                             label = "mushaf3dPageRotation"
                         ) { state ->
-                            if (state == spreadIndex) 0f else if (pageDirection > 0) -82f else 82f
+                            if (!pageAnimationEnabled || state == spreadIndex) 0f
+                            else if (pageDirection > 0) -82f else 82f
                         }
                         val pageFlipModifier = Modifier.fillMaxSize().graphicsLayer {
                             rotationY = pageRotation
