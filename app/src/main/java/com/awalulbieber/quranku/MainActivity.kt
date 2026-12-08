@@ -1,6 +1,10 @@
 package com.awalulbieber.quranku
 
 import android.os.Bundle
+import com.awalulbieber.quranku.data.ChapterDto
+import com.awalulbieber.quranku.data.QuranApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.animateColorAsState
@@ -269,55 +273,160 @@ private fun PlaceholderScreen(title: String, description: String) {
 private fun QuranScreen() {
     var spreadMode by remember { mutableStateOf(2) }
     var selectedTab by remember { mutableStateOf("Surah") }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    var surahs by remember { mutableStateOf<List<ChapterDto>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        try {
+            loading = true
+            error = null
+            val response = withContext(Dispatchers.IO) {
+                QuranApi.service.getChapters()
+            }
+            surahs = response.chapters.sortedBy { it.id }
+            if (surahs.size != 114) {
+                error = "Data diterima, tetapi jumlah surah tidak sesuai. Coba muat ulang."
+            }
+        } catch (exception: Exception) {
+            error = "Belum bisa memuat daftar surah. Periksa koneksi internet lalu coba lagi."
+        } finally {
+            loading = false
+        }
+    }
+
+    val filteredSurahs = surahs.filter {
+        it.nameSimple.contains(searchQuery, ignoreCase = true) ||
+            it.translatedName.name.contains(searchQuery, ignoreCase = true) ||
+            it.id.toString() == searchQuery.trim()
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("Al-Qur’an", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("Mushaf Standar Indonesia", color = Sage, fontSize = 12.sp)
+                Text("114 surah • Sumber Quran Foundation", color = Sage, fontSize = 12.sp)
             }
             Surface(color = Color.White, shape = CircleShape, modifier = Modifier.size(44.dp), shadowElevation = 2.dp) {
-                Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Search, contentDescription = "Cari surah", tint = DeepSage) }
-            }
-        }
-        Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(18.dp)).padding(5.dp)) {
-            listOf("Surah", "Juz").forEach { tab ->
-                val active = selectedTab == tab
-                Surface(onClick = { selectedTab = tab }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), color = if (active) DeepSage else Color.Transparent) {
-                    Text(tab, modifier = Modifier.padding(vertical = 11.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (active) Color.White else Sage, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.MenuBook, contentDescription = "Al-Qur’an", tint = DeepSage)
                 }
             }
         }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Cari nama atau nomor surah…", fontSize = 13.sp) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Sage) },
+            shape = RoundedCornerShape(17.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Sage,
+                unfocusedBorderColor = PaleSage,
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White
+            )
+        )
+
+        Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(18.dp)).padding(5.dp)) {
+            listOf("Surah", "Juz").forEach { tab ->
+                val active = selectedTab == tab
+                Surface(
+                    onClick = { selectedTab = tab },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (active) DeepSage else Color.Transparent
+                ) {
+                    Text(
+                        tab,
+                        modifier = Modifier.padding(vertical = 11.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = if (active) Color.White else Sage,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+
+        if (selectedTab == "Surah") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Daftar surah", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(if (loading) "Memuat…" else "${filteredSurahs.size} surah", color = Sage, fontSize = 11.sp)
+            }
+
+            when {
+                loading -> DataNotice("Mengambil data Al-Qur’an", "Daftar surah sedang dimuat dari server Quranku.")
+                error != null -> {
+                    DataNotice("Gagal memuat data", error!!)
+                    Surface(
+                        onClick = {
+                            surahs = emptyList()
+                            loading = true
+                            error = null
+                        },
+                        color = DeepSage,
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("Coba lagi setelah membuka ulang tab Quran", color = Color.White, modifier = Modifier.padding(14.dp), fontSize = 12.sp)
+                    }
+                }
+                filteredSurahs.isEmpty() -> DataNotice("Surah tidak ditemukan", "Coba kata kunci atau nomor surah yang berbeda.")
+                else -> {
+                    filteredSurahs.forEach { surah ->
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(19.dp),
+                            border = BorderStroke(1.dp, PaleSage),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(color = PaleSage, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(42.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(surah.id.toString(), color = DeepSage, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(surah.nameSimple, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text("${surah.translatedName.name} • ${surah.versesCount} ayat", color = Sage, fontSize = 11.sp)
+                                    Text(if (surah.revelationPlace == "makkah") "Makkiyah" else "Madaniyah", color = Sage.copy(alpha = .85f), fontSize = 10.sp)
+                                }
+                                Text(surah.nameArabic, color = DeepSage, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            DataNotice("Indeks 30 juz", "Daftar juz akan disambungkan setelah integrasi halaman dan ayat.")
+        }
+
         Text("Tampilan Mushaf", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().background(PaleSage, RoundedCornerShape(16.dp)).padding(5.dp)) {
             listOf(1, 2).forEach { mode ->
                 val active = spreadMode == mode
-                Surface(onClick = { spreadMode = mode }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = if (active) Color.White else Color.Transparent, shadowElevation = if (active) 2.dp else 0.dp) {
+                Surface(
+                    onClick = { spreadMode = mode },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (active) Color.White else Color.Transparent,
+                    shadowElevation = if (active) 2.dp else 0.dp
+                ) {
                     Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (mode == 1) Icons.Rounded.Description else Icons.Rounded.MenuBook, null, tint = DeepSage, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("$mode halaman", color = DeepSage, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-        if (selectedTab == "Surah") {
-            Text("Daftar surah", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            DataNotice("Data surah resmi sedang disiapkan", "Daftar 114 surah akan dimuat dari layanan Qur’an Kemenag setelah akses API resmi tersedia.")
-        } else {
-            DataNotice("Indeks 30 juz", "Informasi juz akan disinkronkan bersama data resmi Kemenag.")
-        }
-        Text("Pratinjau pembaca", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            repeat(spreadMode) {
-                Surface(modifier = Modifier.weight(1f).height(220.dp), color = Color(0xFFFFFEFA), shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, Color(0xFFD9DFD4)), shadowElevation = 2.dp) {
-                    Column(Modifier.padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text("QURANKU", color = Sage, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Spacer(Modifier.height(12.dp))
-                        Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = PaleSage, modifier = Modifier.size(32.dp))
-                        Spacer(Modifier.height(8.dp))
-                        Text("Halaman Mushaf", color = DeepSage, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(5.dp))
-                        Text("Teks Arab, latin, dan terjemahan resmi Kemenag akan tampil di sini.", color = Sage, fontSize = 8.sp, lineHeight = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }
