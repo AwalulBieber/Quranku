@@ -9,6 +9,7 @@ export default function handler(req, res) {
     service: "Quranku API",
     provider: "Quran Foundation",
     environment: "production",
+    apiRoute: "/api/chapters",
     credentialsConfigured: Boolean(
       process.env.QF_CLIENT_ID && process.env.QF_CLIENT_SECRET
     )
