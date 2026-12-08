@@ -277,8 +277,9 @@ private fun QuranScreen() {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    var reloadKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reloadKey) {
         try {
             loading = true
             error = null
@@ -368,14 +369,12 @@ private fun QuranScreen() {
                     DataNotice("Gagal memuat data", error!!)
                     Surface(
                         onClick = {
-                            surahs = emptyList()
-                            loading = true
-                            error = null
+                            reloadKey++
                         },
                         color = DeepSage,
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("Coba lagi setelah membuka ulang tab Quran", color = Color.White, modifier = Modifier.padding(14.dp), fontSize = 12.sp)
+                        Text("Coba muat ulang", color = Color.White, modifier = Modifier.padding(14.dp), fontSize = 12.sp)
                     }
                 }
                 filteredSurahs.isEmpty() -> DataNotice("Surah tidak ditemukan", "Coba kata kunci atau nomor surah yang berbeda.")
