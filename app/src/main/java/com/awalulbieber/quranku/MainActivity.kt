@@ -68,7 +68,7 @@ private fun QurankuApp() {
         ) { padding ->
             when (selected) {
                 Destination.Home -> HomeScreen(Modifier.padding(padding))
-                Destination.Quran -> PlaceholderScreen("Al-Qur'an", "Daftar surah akan terhubung ke data resmi Kemenag.")
+                Destination.Quran -> QuranScreen()
                 Destination.Audio -> PlaceholderScreen("Audio", "Pilih qari dan dengarkan murottal.")
                 Destination.Kiblat -> PlaceholderScreen("Kiblat", "Kompas dan panduan arah kiblat.")
                 Destination.Lainnya -> PlaceholderScreen("Lainnya", "Bookmark • Riwayat • Doa • Jadwal salat • Pengaturan")
@@ -261,5 +261,79 @@ private fun PlaceholderScreen(title: String, description: String) {
         Text(title, color = DeepSage, fontSize = 27.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Text(description, color = Sage, fontSize = 14.sp)
+    }
+}
+
+
+@Composable
+private fun QuranScreen() {
+    var spreadMode by remember { mutableStateOf(2) }
+    var selectedTab by remember { mutableStateOf("Surah") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("Al-Qur’an", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Mushaf Standar Indonesia", color = Sage, fontSize = 12.sp)
+            }
+            Surface(color = Color.White, shape = CircleShape, modifier = Modifier.size(44.dp), shadowElevation = 2.dp) {
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Search, contentDescription = "Cari surah", tint = DeepSage) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(18.dp)).padding(5.dp)) {
+            listOf("Surah", "Juz").forEach { tab ->
+                val active = selectedTab == tab
+                Surface(onClick = { selectedTab = tab }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), color = if (active) DeepSage else Color.Transparent) {
+                    Text(tab, modifier = Modifier.padding(vertical = 11.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (active) Color.White else Sage, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+            }
+        }
+        Text("Tampilan Mushaf", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().background(PaleSage, RoundedCornerShape(16.dp)).padding(5.dp)) {
+            listOf(1, 2).forEach { mode ->
+                val active = spreadMode == mode
+                Surface(onClick = { spreadMode = mode }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = if (active) Color.White else Color.Transparent, shadowElevation = if (active) 2.dp else 0.dp) {
+                    Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (mode == 1) Icons.Rounded.Description else Icons.Rounded.MenuBook, null, tint = DeepSage, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("$mode halaman", color = DeepSage, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        if (selectedTab == "Surah") {
+            Text("Daftar surah", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            DataNotice("Data surah resmi sedang disiapkan", "Daftar 114 surah akan dimuat dari layanan Qur’an Kemenag setelah akses API resmi tersedia.")
+        } else {
+            DataNotice("Indeks 30 juz", "Informasi juz akan disinkronkan bersama data resmi Kemenag.")
+        }
+        Text("Pratinjau pembaca", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            repeat(spreadMode) {
+                Surface(modifier = Modifier.weight(1f).height(220.dp), color = Color(0xFFFFFEFA), shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, Color(0xFFD9DFD4)), shadowElevation = 2.dp) {
+                    Column(Modifier.padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text("QURANKU", color = Sage, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Spacer(Modifier.height(12.dp))
+                        Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = PaleSage, modifier = Modifier.size(32.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text("Halaman Mushaf", color = DeepSage, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(5.dp))
+                        Text("Teks Arab, latin, dan terjemahan resmi Kemenag akan tampil di sini.", color = Sage, fontSize = 8.sp, lineHeight = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+        }
+        Text("Mode $spreadMode halaman dipilih. Pengaturan ini nantinya juga tersedia di menu Pengaturan.", color = Sage, fontSize = 11.sp)
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun DataNotice(title: String, description: String) {
+    Surface(color = Color.White, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, PaleSage)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = Sage, modifier = Modifier.size(28.dp))
+            Text(title, color = DeepSage, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(description, color = Sage, fontSize = 12.sp, lineHeight = 18.sp)
+        }
     }
 }
