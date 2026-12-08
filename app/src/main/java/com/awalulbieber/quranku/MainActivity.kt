@@ -17,6 +17,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -523,8 +527,8 @@ private fun SurahReaderScreen(
                     AnimatedContent(
                         targetState = spreadStart,
                         transitionSpec = {
-                            (slideInHorizontally { width -> if (pageDirection > 0) width else -width } + fadeIn())
-                                .togetherWith(slideOutHorizontally { width -> if (pageDirection > 0) -width else width } + fadeOut())
+                            fadeIn(animationSpec = tween(520)) togetherWith
+                                fadeOut(animationSpec = tween(360))
                         },
                         label = "mushafSpreadTurn",
                         modifier = Modifier.weight(1f).pointerInput(spreadStart, spreadCount, pagesPerSpread) {
@@ -540,6 +544,18 @@ private fun SurahReaderScreen(
                             )
                         }
                     ) { spreadIndex ->
+                        val pageRotation by transition.animateFloat(
+                            transitionSpec = { tween(durationMillis = 520) },
+                            label = "mushaf3dPageRotation"
+                        ) { state ->
+                            if (state == spreadIndex) 0f else if (pageDirection > 0) -82f else 82f
+                        }
+                        val pageFlipModifier = Modifier.fillMaxSize().graphicsLayer {
+                            rotationY = pageRotation
+                            cameraDistance = 18 * density
+                            transformOrigin = TransformOrigin(if (pageDirection > 0) 0f else 1f, 0.5f)
+                            shadowElevation = (kotlin.math.abs(pageRotation) / 82f) * 18f
+                        }
                         if (pagesPerSpread == 1) {
                             val page = pages.getOrNull(spreadIndex)
                             MushafPageCard(
@@ -550,11 +566,11 @@ private fun SurahReaderScreen(
                                 showLatin = showLatin,
                                 showTranslation = showTranslation,
                                 compact = false,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = pageFlipModifier
                             )
                         } else {
                             Row(
-                                Modifier.fillMaxSize(),
+                                pageFlipModifier,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 repeat(2) { offset ->
