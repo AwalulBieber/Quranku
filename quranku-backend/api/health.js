@@ -11,7 +11,8 @@ export default function handler(req, res) {
     environment: "production",
     apiRoute: "/api/chapters",
     credentialsConfigured: Boolean(
-      process.env.QF_CLIENT_ID && process.env.QF_CLIENT_SECRET
+      (process.env.QF_CLIENT_ID || process.env.qf_client_id) &&
+      (process.env.QF_CLIENT_SECRET || process.env.qf_client_secret)
     )
   });
 }
