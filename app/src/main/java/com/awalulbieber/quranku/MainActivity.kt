@@ -505,7 +505,7 @@ private fun SurahReaderScreen(
                     }
                 }
                 fun movePage(direction: Int) {
-                    val next = (currentPage + direction * pagesPerSpread).coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+                    val next = (spreadStart + direction * pagesPerSpread).coerceIn(0, (pages.size - 1).coerceAtLeast(0))
                     if (next != currentPage) {
                         pageDirection = direction
                         currentPage = next
