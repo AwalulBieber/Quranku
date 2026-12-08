@@ -15,7 +15,7 @@ export default async function handler(req, res) {
     const data = await qfGet(`verses/by_chapter/${chapter}`, {
       language: "id",
       words: "false",
-      translations: req.query.translations || "57",
+      translations: req.query.translations || "33,57",
       fields: "text_uthmani,juz_number,page_number",
       per_page: 50,
       page: req.query.page || 1
