@@ -92,7 +92,7 @@ private fun QurankuApp() {
                 Destination.Quran -> QuranScreen()
                 Destination.Audio -> PlaceholderScreen("Audio", "Pilih qari dan dengarkan murottal.")
                 Destination.Kiblat -> PlaceholderScreen("Kiblat", "Kompas dan panduan arah kiblat.")
-                Destination.Lainnya -> PlaceholderScreen("Lainnya", "Bookmark • Riwayat • Doa • Jadwal salat • Pengaturan")
+                Destination.Lainnya -> MoreScreen()
             }
         }
     }
@@ -263,6 +263,20 @@ private fun SectionHeading(title: String, subtitle: String) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Text(subtitle, color = Sage, fontSize = 11.sp)
+    }
+}
+
+
+@Composable
+private fun MoreScreen() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("quranku_reading", android.content.Context.MODE_PRIVATE) }
+    var count by remember { mutableIntStateOf(prefs.getStringSet("bookmarked_verses", emptySet())?.size ?: 0) }
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Lainnya", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Bookmark ayat", color = DeepSage, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(count.toString() + " ayat tersimpan", color = Sage)
+        DataNotice("Koleksi Quranku", "Bookmark ayat yang kamu simpan akan tersedia di bagian ini.")
     }
 }
 
