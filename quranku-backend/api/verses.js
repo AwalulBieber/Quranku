@@ -12,16 +12,24 @@ export default async function handler(req, res) {
   }
 
   try {
-    const data = await qfGet(`verses/by_chapter/${chapter}`, {
+    const query = {
       language: "id",
       words: "false",
       translations: req.query.translations || "33,57",
       fields: "text_uthmani,juz_number,page_number",
-      per_page: 50,
-      page: req.query.page || 1
-    });
+      per_page: 50
+    };
+    const first = await qfGet(`verses/by_chapter/${chapter}`, { ...query, page: 1 });
+    const verses = [...(first.verses || [])];
+    const totalPages = first.pagination?.total_pages || 1;
+
+    for (let page = 2; page <= totalPages; page++) {
+      const next = await qfGet(`verses/by_chapter/${chapter}`, { ...query, page });
+      verses.push(...(next.verses || []));
+    }
+
     res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=86400");
-    return res.status(200).json(data);
+    return res.status(200).json({ verses });
   } catch (error) {
     console.error("Quranku verses error:", error.message);
     return res.status(error.statusCode || 500).json({
