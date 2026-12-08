@@ -18,8 +18,8 @@ async function getAccessToken() {
   const now = Date.now();
   if (cachedToken && now < tokenExpiresAt - 60_000) return cachedToken;
 
-  const clientId = requiredEnv("QF_CLIENT_ID");
-  const clientSecret = requiredEnv("QF_CLIENT_SECRET");
+  const clientId = process.env.QF_CLIENT_ID || requiredEnv("qf_client_id");
+  const clientSecret = process.env.QF_CLIENT_SECRET || requiredEnv("qf_client_secret");
 
   const basic = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
   const response = await fetch(`${AUTH_BASE}/oauth2/token`, {
@@ -54,7 +54,7 @@ async function getAccessToken() {
 }
 
 export async function qfGet(path, query = {}) {
-  const clientId = requiredEnv("QF_CLIENT_ID");
+  const clientId = process.env.QF_CLIENT_ID || requiredEnv("qf_client_id");
   const url = new URL(`${API_BASE}/content/api/v4/${path}`);
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== null && value !== "") {
